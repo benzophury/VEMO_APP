@@ -17,6 +17,7 @@ object ZltProtocol {
         "network_type", "rssi", "signalbar", "lte_rsrq", "lte_pci", "ppp_status",
         "network_provider", "wan_ipaddr", "monthly_rx_bytes", "monthly_tx_bytes",
         "realtime_rx_bytes", "realtime_tx_bytes", "sms_unread_num", "wifi_cur_state",
+        "battery_vol_percent", "battery_charging",
     )
 
     /** Status keys that come back empty until logged in. */

@@ -6,6 +6,12 @@ data class SpeedSample(
     val txBytesPerSec: Long,
 )
 
+data class BatterySample(
+    val timestamp: Long,
+    val percent: Int,
+    val isCharging: Boolean,
+)
+
 data class NetworkSettings(
     val dialMode: String = "auto_dial",
     val isRoamingAllowed: Boolean = true,

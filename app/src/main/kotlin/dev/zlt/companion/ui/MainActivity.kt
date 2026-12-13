@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.Email
@@ -47,6 +49,7 @@ import dev.zlt.companion.ui.theme.AmoledBlack
 import dev.zlt.companion.ui.theme.DarkSurfaceBorder
 import dev.zlt.companion.ui.theme.DarkSurfaceElevated
 import dev.zlt.companion.ui.theme.NeonCyan
+import dev.zlt.companion.ui.theme.NeonRed
 import dev.zlt.companion.ui.theme.TextMuted
 import dev.zlt.companion.ui.theme.TextPrimary
 import dev.zlt.companion.ui.theme.ZltTheme
@@ -87,8 +90,9 @@ private fun AppRoot(
     var settingsOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(initialTab) {
-        if (initialTab == "SMS") {
-            viewModel.selectTab(AppTab.SMS)
+        when (initialTab) {
+            "SMS" -> viewModel.selectTab(AppTab.SMS)
+            "BATTERY" -> viewModel.selectTab(AppTab.BATTERY)
         }
     }
 
@@ -182,6 +186,34 @@ private fun AppRoot(
                     colors = navigationItemColors(),
                 )
                 NavigationBarItem(
+                    selected = state.selectedTab == AppTab.BATTERY,
+                    onClick = { viewModel.selectTab(AppTab.BATTERY) },
+                    icon = {
+                        val batteryPct = state.status?.batteryPercent
+                        val isCharging = state.status?.isCharging == true
+                        val isLow = batteryPct != null && !isCharging && batteryPct <= current.lowBatteryThreshold
+                        val batteryIcon = if (isCharging) Icons.Default.BatteryChargingFull else Icons.Default.BatteryFull
+                        if (isLow) {
+                            BadgedBox(
+                                badge = {
+                                    Badge(
+                                        containerColor = NeonRed,
+                                        contentColor = Color.White,
+                                    ) {
+                                        Text("$batteryPct%")
+                                    }
+                                },
+                            ) {
+                                Icon(batteryIcon, contentDescription = null)
+                            }
+                        } else {
+                            Icon(batteryIcon, contentDescription = null)
+                        }
+                    },
+                    label = { Text("Battery") },
+                    colors = navigationItemColors(),
+                )
+                NavigationBarItem(
                     selected = state.selectedTab == AppTab.TOOLS,
                     onClick = { viewModel.selectTab(AppTab.TOOLS) },
                     icon = { Icon(Icons.Default.Build, contentDescription = null) },
@@ -265,6 +297,22 @@ private fun AppRoot(
                             onDeleteSms = { id -> viewModel.deleteSms(id) },
                             onMarkAllRead = { viewModel.markAllSmsAsRead() },
                             onMarkAsRead = { id -> viewModel.markSmsAsRead(id) },
+                        )
+                    }
+                    AppTab.BATTERY -> {
+                        BatteryScreen(
+                            batteryPercent = state.status?.batteryPercent,
+                            isCharging = state.status?.isCharging == true,
+                            batterySamples = state.batterySamples,
+                            lastUpdatedEpochMs = state.lastUpdatedEpochMs,
+                            isRefreshing = state.refreshing,
+                            lowBatteryAlertEnabled = current.lowBatteryAlertEnabled,
+                            lowBatteryThreshold = current.lowBatteryThreshold,
+                            onRefresh = { viewModel.refresh() },
+                            onUpdateAlertSettings = { enabled, threshold ->
+                                viewModel.setLowBatteryAlert(enabled, threshold)
+                            },
+                            onTestNotification = { viewModel.testLowBatteryNotification() },
                         )
                     }
                     AppTab.TOOLS -> {

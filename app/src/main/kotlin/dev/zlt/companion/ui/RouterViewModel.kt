@@ -3,6 +3,8 @@ package dev.zlt.companion.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.zlt.companion.data.BatteryMonitor
+import dev.zlt.companion.data.BatterySample
 import dev.zlt.companion.data.ConnectedStation
 import dev.zlt.companion.data.ConnectionState
 import dev.zlt.companion.data.DataQuotaConfig
@@ -17,6 +19,8 @@ import dev.zlt.companion.data.SettingsStore
 import dev.zlt.companion.data.SmsItem
 import dev.zlt.companion.data.SpeedSample
 import dev.zlt.companion.data.StatusCache
+import dev.zlt.companion.service.BatteryMonitorJobService
+import dev.zlt.companion.util.BatteryNotificationHelper
 import dev.zlt.companion.util.SmsNotificationHelper
 import dev.zlt.companion.data.UssdResult
 import dev.zlt.companion.data.WifiConfig
@@ -35,6 +39,7 @@ enum class AppTab(val title: String) {
     DASHBOARD("Dashboard"),
     WIFI_DEVICES("Wi-Fi"),
     SMS("SMS"),
+    BATTERY("Battery"),
     TOOLS("Tools"),
 }
 
@@ -51,6 +56,7 @@ data class StatusUiState(
     val lanSettings: LanSettings? = null,
     val dataQuotaConfig: DataQuotaConfig? = null,
     val speedSamples: List<SpeedSample> = emptyList(),
+    val batterySamples: List<BatterySample> = emptyList(),
     val currentRxRate: Long = 0L,
     val currentTxRate: Long = 0L,
     val isLoadingUssd: Boolean = false,
@@ -103,6 +109,7 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
                 refreshStations()
             }
             AppTab.SMS -> refreshSms()
+            AppTab.BATTERY -> refresh()
             AppTab.TOOLS -> {
                 refreshTools()
                 refreshDeviceInfo()
@@ -118,7 +125,8 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
         inFlight = viewModelScope.launch {
             _state.update { it.copy(refreshing = true) }
             try {
-                val demoMode = settingsStore.current().demoMode
+                val currentSettings = settingsStore.current()
+                val demoMode = currentSettings.demoMode
                 val snapshot = repository.snapshot()
                 consecutiveFailures = 0
 
@@ -143,6 +151,19 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
                 val newSample = SpeedSample(now, rxRate, txRate)
                 val updatedSamples = (_state.value.speedSamples + newSample).takeLast(24)
 
+                val batteryPct = snapshot.status.batteryPercent
+                val prevBatterySamples = _state.value.batterySamples
+                val updatedBatterySamples = if (batteryPct != null) {
+                    val last = prevBatterySamples.lastOrNull()
+                    if (last == null || last.percent != batteryPct || last.isCharging != snapshot.status.isCharging || now - last.timestamp >= 30_000L) {
+                        (prevBatterySamples + BatterySample(now, batteryPct, snapshot.status.isCharging)).takeLast(48)
+                    } else {
+                        prevBatterySamples
+                    }
+                } else {
+                    prevBatterySamples
+                }
+
                 if (!demoMode) {
                     statusCache.store(snapshot.status.reading)
                 }
@@ -152,6 +173,7 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
                         status = snapshot.status,
                         mode = snapshot.mode ?: it.mode,
                         speedSamples = updatedSamples,
+                        batterySamples = updatedBatterySamples,
                         currentRxRate = rxRate,
                         currentTxRate = txRate,
                         error = null,
@@ -160,6 +182,12 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
                         refreshing = false,
                     )
                 }
+
+                evaluateLowBattery(snapshot.status, currentSettings)
+                BatteryMonitorJobService.syncSchedule(
+                    getApplication(),
+                    currentSettings.lowBatteryAlertEnabled && currentSettings.isConfigured && !demoMode,
+                )
 
                 // Monitor incoming SMS and notify when new message count increases
                 val currentUnread = snapshot.status.smsUnreadCount
@@ -624,6 +652,56 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
             consecutiveFailures = 0
             _state.value = StatusUiState()
             refresh()
+        }
+    }
+
+    fun setLowBatteryAlert(enabled: Boolean, threshold: Int) {
+        viewModelScope.launch {
+            settingsStore.setLowBatteryAlert(enabled, threshold)
+            val currentSettings = settingsStore.current()
+            BatteryMonitorJobService.syncSchedule(
+                getApplication(),
+                enabled && currentSettings.isConfigured && !currentSettings.demoMode,
+            )
+            val status = _state.value.status
+            if (enabled && status != null) {
+                evaluateLowBattery(status, currentSettings)
+            }
+            val msg = if (enabled) "Low battery alert set to ${currentSettings.lowBatteryThreshold}%" else "Low battery alerts disabled"
+            _state.update { it.copy(actionMessage = msg) }
+        }
+    }
+
+    fun testLowBatteryNotification() {
+        val currentSettings = settings.value ?: RouterSettings()
+        val pct = _state.value.status?.batteryPercent ?: currentSettings.lowBatteryThreshold
+        BatteryNotificationHelper.showLowBatteryNotification(
+            context = getApplication(),
+            percent = pct,
+            threshold = currentSettings.lowBatteryThreshold,
+        )
+        _state.update { it.copy(actionMessage = "Test low battery notification sent") }
+    }
+
+    private suspend fun evaluateLowBattery(status: RouterStatus, currentSettings: RouterSettings) {
+        val alreadyNotified = settingsStore.isLowBatteryNotified()
+        val decision = BatteryMonitor.evaluate(
+            percent = status.batteryPercent,
+            isCharging = status.isCharging,
+            enabled = currentSettings.lowBatteryAlertEnabled,
+            threshold = currentSettings.lowBatteryThreshold,
+            alreadyNotified = alreadyNotified,
+        )
+        if (decision.nextNotifiedState != alreadyNotified) {
+            settingsStore.setLowBatteryNotified(decision.nextNotifiedState)
+        }
+        val pct = status.batteryPercent
+        if (decision.shouldNotify && pct != null) {
+            BatteryNotificationHelper.showLowBatteryNotification(
+                context = getApplication(),
+                percent = pct,
+                threshold = currentSettings.lowBatteryThreshold,
+            )
         }
     }
 }

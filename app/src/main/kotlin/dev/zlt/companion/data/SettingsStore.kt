@@ -31,6 +31,8 @@ data class RouterSettings(
     val autoMatchCarrierApp: Boolean = true,
     val fallbackRouterAppName: String = DEFAULT_ROUTER_APP_NAME,
     val fallbackRouterPackageName: String = DEFAULT_ROUTER_APP_PACKAGE,
+    val lowBatteryAlertEnabled: Boolean = true,
+    val lowBatteryThreshold: Int = DEFAULT_LOW_BATTERY_THRESHOLD,
 ) {
     /**
      * Both an address we will talk to and a password to talk with — or demo
@@ -52,8 +54,10 @@ data class RouterSettings(
         const val DEFAULT_CARRIER_PACKAGE = "com.skitto"
         const val DEFAULT_ROUTER_APP_NAME = "TP-Link Tether"
         const val DEFAULT_ROUTER_APP_PACKAGE = "com.tplink.tether"
+        const val DEFAULT_LOW_BATTERY_THRESHOLD = 20
 
         val POLL_CHOICES = listOf(3, 5, 10, 30)
+        val LOW_BATTERY_THRESHOLD_CHOICES = listOf(10, 15, 20, 25, 30)
     }
 }
 
@@ -78,6 +82,9 @@ class SettingsStore(context: Context) {
             autoMatchCarrierApp = prefs[KEY_AUTO_MATCH_CARRIER] ?: true,
             fallbackRouterAppName = prefs[KEY_FALLBACK_ROUTER_APP_NAME] ?: RouterSettings.DEFAULT_ROUTER_APP_NAME,
             fallbackRouterPackageName = prefs[KEY_FALLBACK_ROUTER_PACKAGE_NAME] ?: RouterSettings.DEFAULT_ROUTER_APP_PACKAGE,
+            lowBatteryAlertEnabled = prefs[KEY_LOW_BATTERY_ALERT_ENABLED] ?: true,
+            lowBatteryThreshold = (prefs[KEY_LOW_BATTERY_THRESHOLD] ?: RouterSettings.DEFAULT_LOW_BATTERY_THRESHOLD)
+                .coerceIn(5, 50),
         )
     }
 
@@ -116,6 +123,24 @@ class SettingsStore(context: Context) {
         store.edit { prefs -> prefs[KEY_DEMO_MODE] = enabled }
     }
 
+    suspend fun setLowBatteryAlert(enabled: Boolean, threshold: Int) {
+        val clamped = threshold.coerceIn(5, 50)
+        store.edit { prefs ->
+            prefs[KEY_LOW_BATTERY_ALERT_ENABLED] = enabled
+            prefs[KEY_LOW_BATTERY_THRESHOLD] = clamped
+            if (!enabled) {
+                prefs[KEY_LOW_BATTERY_NOTIFIED] = false
+            }
+        }
+    }
+
+    suspend fun isLowBatteryNotified(): Boolean =
+        store.data.first()[KEY_LOW_BATTERY_NOTIFIED] ?: false
+
+    suspend fun setLowBatteryNotified(notified: Boolean) {
+        store.edit { prefs -> prefs[KEY_LOW_BATTERY_NOTIFIED] = notified }
+    }
+
     private companion object {
         val KEY_HOST = stringPreferencesKey("host")
         val KEY_USERNAME = stringPreferencesKey("username")
@@ -127,5 +152,8 @@ class SettingsStore(context: Context) {
         val KEY_AUTO_MATCH_CARRIER = booleanPreferencesKey("auto_match_carrier")
         val KEY_FALLBACK_ROUTER_APP_NAME = stringPreferencesKey("fallback_router_app_name")
         val KEY_FALLBACK_ROUTER_PACKAGE_NAME = stringPreferencesKey("fallback_router_package_name")
+        val KEY_LOW_BATTERY_ALERT_ENABLED = booleanPreferencesKey("low_battery_alert_enabled")
+        val KEY_LOW_BATTERY_THRESHOLD = intPreferencesKey("low_battery_threshold")
+        val KEY_LOW_BATTERY_NOTIFIED = booleanPreferencesKey("low_battery_notified")
     }
 }
