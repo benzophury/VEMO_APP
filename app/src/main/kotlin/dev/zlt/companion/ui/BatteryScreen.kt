@@ -4,16 +4,20 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -70,6 +74,7 @@ import java.util.Date
 
 @Composable
 fun BatteryScreen(
+    batteryBars: Int?,
     batteryPercent: Int?,
     isCharging: Boolean,
     batterySamples: List<BatterySample>,
@@ -82,6 +87,7 @@ fun BatteryScreen(
     onTestNotification: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val resolvedBars = batteryBars ?: batteryPercent?.div(25)?.coerceIn(0, 4)
     val accentColor = batteryAccentColor(
         percent = batteryPercent,
         isCharging = isCharging,
@@ -148,18 +154,19 @@ fun BatteryScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    BatteryRingGauge(
+                    BatteryBarsGauge(
+                        bars = resolvedBars,
                         percent = batteryPercent,
                         isCharging = isCharging,
                         accentColor = accentColor,
                     )
 
                     val statusLabel = when {
-                        batteryPercent == null -> "Unavailable"
-                        isCharging && batteryPercent >= 99 -> "Fully Charged (USB)"
+                        resolvedBars == null && batteryPercent == null -> "Unavailable"
+                        isCharging && (resolvedBars == 4 || (batteryPercent ?: 0) >= 99) -> "Fully Charged (USB)"
                         isCharging -> "Charging via USB"
-                        batteryPercent <= 15 -> "Critical Battery"
-                        batteryPercent <= lowBatteryThreshold -> "Low Battery"
+                        (resolvedBars != null && resolvedBars == 0) || (batteryPercent ?: 100) <= 15 -> "Critical Battery"
+                        (batteryPercent ?: 100) <= lowBatteryThreshold -> "Low Battery"
                         else -> "On Battery"
                     }
 
@@ -199,7 +206,7 @@ fun BatteryScreen(
                         BatteryDetailRow(
                             label = "Low Battery Alert",
                             value = if (lowBatteryAlertEnabled) {
-                                "Armed at ≤ $lowBatteryThreshold%"
+                                "Armed at ≤ ${formatThresholdLabel(lowBatteryThreshold)}"
                             } else {
                                 "Disabled"
                             },
@@ -362,7 +369,7 @@ fun BatteryScreen(
                                 onClick = { onUpdateAlertSettings(lowBatteryAlertEnabled, choice) },
                                 label = {
                                     Text(
-                                        text = "$choice%",
+                                        text = formatThresholdLabel(choice),
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                                     )
@@ -406,73 +413,87 @@ fun BatteryScreen(
 }
 
 @Composable
-private fun BatteryRingGauge(
+private fun BatteryBarsGauge(
+    bars: Int?,
     percent: Int?,
     isCharging: Boolean,
     accentColor: Color,
 ) {
-    val targetFraction = ((percent ?: 0) / 100f).coerceIn(0f, 1f)
-    val animatedFraction by animateFloatAsState(
-        targetValue = targetFraction,
-        animationSpec = tween(durationMillis = 600),
-        label = "BatteryGaugeProgress",
-    )
+    val activeBars = (bars ?: 0).coerceIn(0, 4)
 
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier.size(164.dp),
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokeWidth = 14.dp.toPx()
-            val diameter = size.minDimension - strokeWidth
-            val topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
-            val arcSize = Size(diameter, diameter)
-
-            drawArc(
-                color = DarkSurfaceElevated,
-                startAngle = 135f,
-                sweepAngle = 270f,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-            )
-
-            if (percent != null && animatedFraction > 0f) {
-                drawArc(
-                    color = accentColor,
-                    startAngle = 135f,
-                    sweepAngle = 270f * animatedFraction,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-                )
+        // Horizontal 4-bar battery shell
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(204.dp)
+                    .height(74.dp)
+                    .border(
+                        width = 2.5.dp,
+                        color = if (bars != null) accentColor.copy(alpha = 0.7f) else DarkSurfaceBorder,
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                    .padding(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for (index in 1..4) {
+                        val filled = bars != null && index <= activeBars
+                        val barColor = if (filled) accentColor else DarkSurfaceElevated
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .background(barColor, RoundedCornerShape(6.dp)),
+                        )
+                    }
+                }
             }
+            // Battery positive terminal nub
+            Box(
+                modifier = Modifier
+                    .width(7.dp)
+                    .height(26.dp)
+                    .background(
+                        color = if (bars != null) accentColor.copy(alpha = 0.7f) else DarkSurfaceBorder,
+                        shape = RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp),
+                    ),
+            )
         }
 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                imageVector = if (isCharging) Icons.Default.BatteryChargingFull else Icons.Default.BatteryFull,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(24.dp),
-            )
             Text(
-                text = if (percent != null) "$percent%" else "—",
-                fontSize = 36.sp,
+                text = if (bars != null) "$activeBars / 4 Bars" else "— / 4 Bars",
+                fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
                 color = TextPrimary,
             )
-            Text(
-                text = if (isCharging) "CHARGING" else "BATTERY",
-                style = MaterialTheme.typography.labelSmall,
-                color = TextMuted,
-                letterSpacing = 1.2.sp,
-            )
+            if (percent != null) {
+                Text(
+                    text = if (isCharging) "~$percent% • CHARGING" else "~$percent% CAPACITY",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextSecondary,
+                    letterSpacing = 1.sp,
+                    fontFamily = FontFamily.Monospace,
+                )
+            }
         }
     }
+}
+
+private fun formatThresholdLabel(threshold: Int): String = when (threshold) {
+    25 -> "1 Bar (≤25%)"
+    50 -> "2 Bars (≤50%)"
+    else -> "$threshold%"
 }
 
 @Composable

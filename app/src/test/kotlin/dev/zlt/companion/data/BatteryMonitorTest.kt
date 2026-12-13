@@ -91,8 +91,22 @@ class BatteryMonitorTest {
     }
 
     @Test
-    fun `RouterStatus parses battery percentage and charging state`() {
-        val status = RouterStatus.from(
+    fun `RouterStatus parses battery_pers bars over bogus battery_vol_percent`() {
+        val fromBars = RouterStatus.from(
+            data = mapOf(
+                "network_type" to "LTE",
+                "battery_pers" to "3",
+                "battery_vol_percent" to "100",
+                "battery_charging" to "0",
+            ),
+            authed = true,
+            note = null,
+        )
+        assertEquals(3, fromBars.batteryBars)
+        assertEquals(75, fromBars.batteryPercent)
+        assertFalse(fromBars.isCharging)
+
+        val fallbackOnly = RouterStatus.from(
             data = mapOf(
                 "network_type" to "LTE",
                 "battery_vol_percent" to "42",
@@ -101,14 +115,16 @@ class BatteryMonitorTest {
             authed = true,
             note = null,
         )
-        assertEquals(42, status.batteryPercent)
-        assertTrue(status.isCharging)
+        assertNull(fallbackOnly.batteryBars)
+        assertEquals(42, fallbackOnly.batteryPercent)
+        assertTrue(fallbackOnly.isCharging)
 
         val empty = RouterStatus.from(
             data = mapOf("network_type" to "LTE"),
             authed = true,
             note = null,
         )
+        assertNull(empty.batteryBars)
         assertNull(empty.batteryPercent)
         assertFalse(empty.isCharging)
     }

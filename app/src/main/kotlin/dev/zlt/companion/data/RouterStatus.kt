@@ -52,6 +52,7 @@ data class RouterStatus(
     val realtimeTxBytes: Long = 0L,
     val smsUnreadCount: Int = 0,
     val wifiEnabled: Boolean = true,
+    val batteryBars: Int? = null,
     val batteryPercent: Int? = null,
     val isCharging: Boolean = false,
     val reading: SignalReading?,
@@ -83,6 +84,9 @@ data class RouterStatus(
             val rssi = data.dbm("rssi")
             val networkType = data["network_type"].orEmpty()
             val hasService = !networkType.trim().equals(NO_SERVICE, ignoreCase = true)
+            val batteryBars = data["battery_pers"]?.trim()?.toIntOrNull()?.coerceIn(0, 4)
+            val batteryPercent = batteryBars?.times(25)
+                ?: data["battery_vol_percent"]?.trim()?.toIntOrNull()?.coerceIn(0, 100)
             return RouterStatus(
                 authed = authed,
                 note = note,
@@ -95,7 +99,8 @@ data class RouterStatus(
                 realtimeTxBytes = data["realtime_tx_bytes"]?.toLongOrNull() ?: 0L,
                 smsUnreadCount = data["sms_unread_num"]?.toIntOrNull() ?: 0,
                 wifiEnabled = data["wifi_cur_state"] != "0",
-                batteryPercent = data["battery_vol_percent"]?.trim()?.toIntOrNull()?.coerceIn(0, 100),
+                batteryBars = batteryBars,
+                batteryPercent = batteryPercent,
                 isCharging = data["battery_charging"] == "1",
                 reading = if (hasService) SignalReading.resolve(rsrp, rssi) else null,
                 rsrpDbm = rsrp,

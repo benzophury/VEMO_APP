@@ -301,6 +301,7 @@ private fun AppRoot(
                     }
                     AppTab.BATTERY -> {
                         BatteryScreen(
+                            batteryBars = state.status?.batteryBars,
                             batteryPercent = state.status?.batteryPercent,
                             isCharging = state.status?.isCharging == true,
                             batterySamples = state.batterySamples,

@@ -50,6 +50,7 @@ class DemoTransport : Interceptor {
         "hardware_version" to "V1.0",
         "m_profile_name" to "skittonet",
         "apn_name" to "",
+        "battery_pers" to "3",
         "battery_vol_percent" to "100",
         "battery_charging" to "0",
         "rssi" to "-58",

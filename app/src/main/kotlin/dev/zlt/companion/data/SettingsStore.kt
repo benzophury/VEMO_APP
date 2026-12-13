@@ -54,10 +54,10 @@ data class RouterSettings(
         const val DEFAULT_CARRIER_PACKAGE = "com.skitto"
         const val DEFAULT_ROUTER_APP_NAME = "TP-Link Tether"
         const val DEFAULT_ROUTER_APP_PACKAGE = "com.tplink.tether"
-        const val DEFAULT_LOW_BATTERY_THRESHOLD = 20
+        const val DEFAULT_LOW_BATTERY_THRESHOLD = 25
 
         val POLL_CHOICES = listOf(3, 5, 10, 30)
-        val LOW_BATTERY_THRESHOLD_CHOICES = listOf(10, 15, 20, 25, 30)
+        val LOW_BATTERY_THRESHOLD_CHOICES = listOf(25, 50)
     }
 }
 
