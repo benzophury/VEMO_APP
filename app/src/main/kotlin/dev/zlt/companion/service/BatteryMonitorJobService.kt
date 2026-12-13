@@ -87,11 +87,14 @@ class BatteryMonitorJobService : JobService() {
 
             val component = ComponentName(context, BatteryMonitorJobService::class.java)
             val info = JobInfo.Builder(JOB_ID, component)
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setPeriodic(INTERVAL_MS)
                 .setPersisted(false)
                 .build()
-            scheduler.schedule(info)
+            try {
+                scheduler.schedule(info)
+            } catch (_: Exception) {
+                // Ignore if JobScheduler rejects scheduling on this device state.
+            }
         }
 
         fun cancel(context: Context) {
